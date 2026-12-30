@@ -101,6 +101,16 @@ class ClaudeUsage:
             return ts.strftime("%Y-%m")
         raise ValueError(period)
 
+    def record_cost(self, r: dict) -> float:
+        """USD cost of one usage record. GeminiUsage overrides this."""
+        p = self.pricing_cache.price_for_model(r["model"])
+        return (
+            r["input_tokens"] * p["input_cost_per_token"]
+            + r["output_tokens"] * p["output_cost_per_token"]
+            + r["cache_creation_tokens"] * p["cache_creation_input_token_cost"]
+            + r["cache_read_tokens"] * p["cache_read_input_token_cost"]
+        )
+
     def aggregate(self, period: str, since=None, until=None):
         groups = defaultdict(
             lambda: {
@@ -133,13 +143,7 @@ class ClaudeUsage:
             if r["session_id"]:
                 g["sessions"].add(r["session_id"])
 
-            p = self.pricing_cache.price_for_model(r["model"])
-            g["cost"] += (
-                r["input_tokens"] * p["input_cost_per_token"]
-                + r["output_tokens"] * p["output_cost_per_token"]
-                + r["cache_creation_tokens"] * p["cache_creation_input_token_cost"]
-                + r["cache_read_tokens"] * p["cache_read_input_token_cost"]
-            )
+            g["cost"] += self.record_cost(r)
 
             session_tokens = r["input_tokens"] + r["output_tokens"]
             g["energy_wh"] += session_tokens * self.WH_PER_TOKEN

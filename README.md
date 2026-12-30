@@ -94,11 +94,35 @@ python3 claude_usage monthly --json
 }
 ```
 
+## Gemini usage
+
+`gemini_usage` produces the same reports for Gemini, with the same subcommands and flags:
+
+```bash
+python3 gemini_usage daily
+python3 gemini_usage monthly --json
+python3 gemini_usage report --since 20261201
+```
+
+| Source      | Where it is read from                                                                     |
+| ----------- | ----------------------------------------------------------------------------------------- |
+| Antigravity | `~/.gemini/antigravity*/conversations/*.db`, plus the copies run by T3 Code and Orca       |
+| Gemini CLI  | `~/.gemini/tmp/*/chats/` (`.json` and `.jsonl`)                                           |
+
+- `--path` replaces `~/.gemini`; T3 Code and Orca are then not scanned.
+- Antigravity can also run Claude and GPT-OSS models. They are included, since the usage is Antigravity's.
+- Effort levels and rollout tags are folded into the base model: `gemini-3.8-flash-n` and `Gemini 3.8 Flash (High)` both count as `gemini-3.8-flash`.
+- Thinking tokens count as output, which is how they are billed. Requests with over 200k prompt tokens use the long-context rate where the model has one.
+- A model with no known price counts as `$0.00`, with a warning on stderr.
+- `report` lists requests, tokens, active time and cost per session. It has no prompt, tool or edit columns.
+- Antigravity's database format is undocumented and may change. The field layout follows [ccusage](https://github.com/ccusage/ccusage)'s adapter (MIT).
+
 ## Export as a zipapp (for easier usage on other machines)
 
 ```bash
 python3 -m zipapp claude_usage -p "/usr/bin/env python3" -o bin/claude_usage
-chmod +x bin/claude_usage
+python3 -m zipapp gemini_usage -p "/usr/bin/env python3" -o bin/gemini_usage
+chmod +x bin/claude_usage bin/gemini_usage
 
 # Usage on another machine:
 bin/claude_usage daily --since 20260601 --until 20260630

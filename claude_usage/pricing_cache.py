@@ -12,6 +12,11 @@ class PricingCache:
         "model_prices_and_context_window.json"
     )
     CACHE_MAX_AGE_SECONDS = 24 * 60 * 60  # 24 hours
+    LONG_CONTEXT_FIELDS = (
+        "input_cost_per_token_above_200k_tokens",
+        "output_cost_per_token_above_200k_tokens",
+        "cache_read_input_token_cost_above_200k_tokens",
+    )
 
     def __init__(self):
         self.cache_dir = (Path(__file__).parent / "../.cache").expanduser().resolve()
@@ -84,6 +89,11 @@ class PricingCache:
                 )
                 or 0,
             }
+            # Long-context rates, kept only where the model has them. Used by
+            # gemini_usage; claude_usage prices everything at the base rate.
+            for field in self.LONG_CONTEXT_FIELDS:
+                if info.get(field):
+                    pricing[model][field] = info[field]
         self.pricing = pricing
         return self.pricing
 

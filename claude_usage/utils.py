@@ -6,11 +6,16 @@ def parse_date(s: str):
     return datetime.strptime(s, "%Y%m%d").date()
 
 
-def build_parser(description=None, default_path=None):
+def build_parser(
+    description=None,
+    default_path=None,
+    prog="claude_usage",
+    path_help="Claude projects directory",
+):
     if default_path is None:
         default_path = Path("~/.claude/projects").expanduser()
         
-    parser = argparse.ArgumentParser(prog="claude_usage", description=description)
+    parser = argparse.ArgumentParser(prog=prog, description=description)
     parser.add_argument(
         "command",
         nargs="?",
@@ -25,7 +30,7 @@ def build_parser(description=None, default_path=None):
     parser.add_argument("--since", type=parse_date, help="start date (YYYYMMDD)")
     parser.add_argument("--until", type=parse_date, help="end date (YYYYMMDD)")
     parser.add_argument(
-        "--path", type=Path, default=default_path, help="Claude projects directory"
+        "--path", type=Path, default=default_path, help=path_help
     )
     parser.add_argument(
         "--refresh-pricing",

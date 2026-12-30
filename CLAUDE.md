@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-`claude-usage` is a zero-dependency Python CLI (stdlib only) that reports Claude Code token usage and cost by reading the local JSONL transcript logs in `~/.claude/projects/`.
+`claude-usage` is a zero-dependency Python CLI (stdlib only) that reports Claude Code token usage and cost by reading the local JSONL transcript logs in `~/.claude/projects/`. `gemini_usage/` is its sibling for Antigravity and Gemini CLI logs.
 
 ## Running
 
@@ -15,11 +15,12 @@ python3 claude_usage monthly --json
 python3 claude_usage daily --path /some/other/projects
 python3 claude_usage daily --refresh-pricing        # force pricing re-download
 python3 claude_usage report                         # per-session report; also --json, --markdown
+python3 gemini_usage daily                          # same subcommands and flags
 ```
 
 There is no build step, no packaging (`setup.py`/`pyproject.toml`), no test suite, and no lint config. Verify changes by running the CLI directly.
 
-`bin/claude_usage` is a checked-in `zipapp` build of the `claude_usage/` package (see README's "Export as a zipapp" section) for running on machines without this checkout. Rebuild it after any source change: `python3 -m zipapp claude_usage -p "/usr/bin/env python3" -o bin/claude_usage`.
+`bin/claude_usage` is a checked-in `zipapp` build of the `claude_usage/` package (see README's "Export as a zipapp" section) for running on machines without this checkout. Rebuild it after any source change: `python3 -m zipapp claude_usage -p "/usr/bin/env python3" -o bin/claude_usage`. `bin/gemini_usage` is built the same way from `gemini_usage/`, and also needs a rebuild when a shared `claude_usage/` module changes.
 
 ## Import layout — read before adding modules
 
@@ -67,3 +68,22 @@ Prices come from LiteLLM's `model_prices_and_context_window.json` on GitHub, cac
 The cache is designed to degrade rather than fail: a failed fetch falls back to the stale cache, and if there is no cache at all, `load_pricing()` returns `{}` and every cost renders as `$0.00` with a warning on stderr. Keep that offline path intact.
 
 `price_for_model()` resolves names loosely because transcript model IDs don't always match LiteLLM keys: exact match → `anthropic/`-prefixed → prefix-stripped → suffix match → zero-cost dict. Unknown models (e.g. the `<synthetic>` pseudo-model that appears in transcripts) fall through to zero cost and still show up in the `Models` column.
+
+## gemini_usage
+
+Same invocation and flat-import rules as `claude_usage/`. `claude_usage.py`, `pricing_cache.py`, `session_report.py` and `utils.py` in `gemini_usage/` are **symlinks** into `claude_usage/`: edit the originals, and check both CLIs after changing them. Symlinks (rather than a `sys.path` tweak) keep the zipapp self-contained.
+
+- `gemini_usage.py` — `GeminiUsage(ClaudeUsage)`. Overrides only `iter_usage_records()` and `record_cost()`; aggregation and rendering are inherited.
+- `antigravity.py` — reads the SQLite conversations and decodes their protobuf blobs by field number.
+- `gemini_cli.py` — reads Gemini CLI chat JSON/JSONL.
+- `gemini_report.py` — `GeminiSessionReport(SessionReport)`, the `report` subcommand.
+
+Things that are easy to get wrong:
+
+- **Dedup spans tables and folders.** The same request appears in both `gen_metadata` and `steps`, and whole conversations are copied between `~/.gemini/antigravity` and `antigravity-ide`. `dedupe()` merges records that share any id, so all roots must go through a single call.
+- Retries are separate usage, but the retry list also repeats the main attempt; `_usages()` drops that copy.
+- The databases are in WAL mode. Without a `-wal` file a plain `mode=ro` open fails, hence `immutable=1` in `_connect()`. Never open them writable.
+- Many `gen_metadata` rows have no timestamp and borrow it from their linked step.
+- `VARIANT_SUFFIX` only strips known effort/rollout tags. Don't make it generic: `-lite` is a different, cheaper model.
+- Gemini CLI's `input` includes `cached`; it must be subtracted.
+- To verify parser changes, compare `monthly --json` with `CCUSAGE_TELEMETRY_DISABLED=1 npx ccusage antigravity monthly --json -z UTC`. Token totals should match exactly (cost can differ for models ccusage can't price).
